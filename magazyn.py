@@ -1,4 +1,3 @@
-
 import streamlit as st
 import pandas as pd
 
@@ -156,3 +155,4 @@ elif menu == "Podsumowanie":
 st.sidebar.divider()
 st.sidebar.caption("Wersja 1.0 – Etap 1")
 st.sidebar.caption("Dane tylko w pamięci aplikacji.")
+
