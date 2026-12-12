@@ -1,158 +1,129 @@
-import streamlit as st
+import random
 import pandas as pd
 
-st.set_page_config(
-    page_title="System magazynowy",
-    page_icon="📦",
-    layout="wide"
-)
 
-st.title("📦 System zarządzania magazynem")
-st.caption("Etap 1 – dane przechowywane wyłącznie w pamięci aplikacji")
+def generuj_towary(seed: int = 42) -> pd.DataFrame:
+    """Generuje początkowy stan magazynu spożywczego w sposób powtarzalny."""
+    rng = random.Random(seed)
 
-# Przykładowe towary
-TOWARY_STARTOWE = [
-    {"ID": 1, "Nazwa": "Papier A4", "Kategoria": "Materiały biurowe", "Ilość": 120, "Cena": 18.50},
-    {"ID": 2, "Nazwa": "Tusz do drukarki", "Kategoria": "Materiały biurowe", "Ilość": 25, "Cena": 89.99},
-    {"ID": 3, "Nazwa": "Karton 5-warstwowy", "Kategoria": "Opakowania", "Ilość": 200, "Cena": 3.50},
-    {"ID": 4, "Nazwa": "Taśma pakowa", "Kategoria": "Opakowania", "Ilość": 75, "Cena": 6.99},
-    {"ID": 5, "Nazwa": "Rękawice ochronne", "Kategoria": "BHP", "Ilość": 60, "Cena": 12.00},
-    {"ID": 6, "Nazwa": "Folia stretch", "Kategoria": "Opakowania", "Ilość": 45, "Cena": 24.90},
-    {"ID": 7, "Nazwa": "Marker permanentny", "Kategoria": "Materiały biurowe", "Ilość": 90, "Cena": 4.50},
-    {"ID": 8, "Nazwa": "Pojemnik plastikowy", "Kategoria": "Wyposażenie", "Ilość": 30, "Cena": 15.00},
-]
+    asortyment = [
+        "Mleko UHT 3,2% (karton 1L)",
+        "Mąka pszenna typ 500 (1 kg)",
+        "Cukier biały kryształ (1 kg)",
+        "Olej rzepakowy (butelka 1L)",
+        "Makaron świderki (500 g)",
+        "Ryż biały długoziarnisty (1 kg)",
+        "Woda mineralna niegazowana (zgrzewka 6x1,5L)",
+    ]
 
-# Inicjalizacja danych w pamięci sesji
-if "towary" not in st.session_state:
-    st.session_state.towary = pd.DataFrame(TOWARY_STARTOWE)
+    df = pd.DataFrame(
+        [{"nazwa": towar, "liczba": int(rng.randint(5, 50))} for towar in asortyment]
+    )
+    df["nazwa"] = df["nazwa"].astype(str)
+    df["liczba"] = df["liczba"].astype(int)
+    return df
 
-if "kolejny_id" not in st.session_state:
-    st.session_state.kolejny_id = 9
 
-# Menu
-menu = st.sidebar.radio(
-    "Menu główne",
-    ["Lista towarów", "Dodaj towar", "Usuń towar", "Podsumowanie"]
-)
+def przyjecie(df: pd.DataFrame, nazwa: str, n: int) -> pd.DataFrame:
+    """Zwiększa stan istniejącego towaru lub dopisuje nowy towar przez pd.concat."""
+    nazwa_czysta = nazwa.strip()
+    if not nazwa_czysta:
+        raise ValueError("Nazwa towaru nie może być pusta.")
+    if n <= 0:
+        raise ValueError("Ilość przyjmowanego towaru musi być większa od zera.")
 
-# LISTA TOWARÓW
-if menu == "Lista towarów":
-    st.header("Lista towarów")
+    wynik = df.copy()
+    maska = wynik["nazwa"].str.lower() == nazwa_czysta.lower()
 
-    wyszukiwanie = st.text_input("Wyszukaj towar")
-
-    df = st.session_state.towary
-
-    if wyszukiwanie:
-        df = df[
-            df["Nazwa"].str.contains(
-                wyszukiwanie, case=False, na=False
-            )
-        ]
-
-    st.dataframe(df, use_container_width=True, hide_index=True)
-
-    st.metric("Liczba rodzajów towarów", len(st.session_state.towary))
-
-# DODAWANIE TOWARU
-elif menu == "Dodaj towar":
-    st.header("Dodaj nowy towar")
-
-    with st.form("formularz_towaru"):
-        nazwa = st.text_input("Nazwa towaru")
-
-        kategoria = st.selectbox(
-            "Kategoria",
-            ["Materiały biurowe", "Opakowania", "BHP", "Wyposażenie", "Inne"]
-        )
-
-        ilosc = st.number_input(
-            "Ilość sztuk",
-            min_value=0,
-            step=1
-        )
-
-        cena = st.number_input(
-            "Cena jednostkowa (zł)",
-            min_value=0.0,
-            step=0.50,
-            format="%.2f"
-        )
-
-        dodaj = st.form_submit_button("Dodaj towar")
-
-        if dodaj:
-            if nazwa.strip():
-                nowy_towar = {
-                    "ID": st.session_state.kolejny_id,
-                    "Nazwa": nazwa.strip(),
-                    "Kategoria": kategoria,
-                    "Ilość": ilosc,
-                    "Cena": cena
-                }
-
-                st.session_state.towary = pd.concat(
-                    [
-                        st.session_state.towary,
-                        pd.DataFrame([nowy_towar])
-                    ],
-                    ignore_index=True
-                )
-
-                st.session_state.kolejny_id += 1
-
-                st.success("Towar został dodany!")
-            else:
-                st.error("Podaj nazwę towaru.")
-
-# USUWANIE TOWARU
-elif menu == "Usuń towar":
-    st.header("Usuń towar")
-
-    df = st.session_state.towary
-
-    if not df.empty:
-        wybrany_id = st.selectbox(
-            "Wybierz towar",
-            df["ID"].tolist(),
-            format_func=lambda x: (
-                f"{df.loc[df['ID'] == x, 'Nazwa'].iloc[0]} "
-                f"(ID: {x})"
-            )
-        )
-
-        if st.button("Usuń wybrany towar", type="primary"):
-            st.session_state.towary = df[
-                df["ID"] != wybrany_id
-            ].reset_index(drop=True)
-
-            st.success("Towar został usunięty.")
+    if maska.any():
+        indeks = wynik.index[maska][0]
+        obecny_stan = int(wynik.loc[indeks, "liczba"])
+        wynik.loc[indeks, "liczba"] = obecny_stan + int(n)
     else:
-        st.info("Magazyn jest pusty.")
+        nowy_wiersz = pd.DataFrame([{"nazwa": nazwa_czysta, "liczba": int(n)}])
+        wynik = pd.concat([wynik, nowy_wiersz], ignore_index=True)
 
-# PODSUMOWANIE
-elif menu == "Podsumowanie":
-    st.header("Podsumowanie magazynu")
+    wynik["liczba"] = wynik["liczba"].astype(int)
+    return wynik
 
-    df = st.session_state.towary
 
-    liczba_towarow = len(df)
-    suma_sztuk = df["Ilość"].sum()
-    wartosc_magazynu = (df["Ilość"] * df["Cena"]).sum()
+def wydanie(df: pd.DataFrame, nazwa: str, n: int) -> pd.DataFrame:
+    """Zmniejsza stan towaru. Zgłasza ValueError przy braku towaru lub zbyt małym stanie."""
+    nazwa_czysta = nazwa.strip()
+    if not nazwa_czysta:
+        raise ValueError("Nazwa towaru nie może być pusta.")
+    if n <= 0:
+        raise ValueError("Ilość wydawanego towaru musi być większa od zera.")
 
-    col1, col2, col3 = st.columns(3)
+    wynik = df.copy()
+    maska = wynik["nazwa"].str.lower() == nazwa_czysta.lower()
 
-    col1.metric("Rodzaje towarów", liczba_towarow)
-    col2.metric("Łączna liczba sztuk", int(suma_sztuk))
-    col3.metric("Wartość magazynu", f"{wartosc_magazynu:.2f} zł")
+    if not maska.any():
+        raise ValueError(f"Towar '{nazwa_czysta}' nie istnieje w magazynie.")
 
-    st.subheader("Stan magazynowy według kategorii")
+    indeks = wynik.index[maska][0]
+    obecny_stan = int(wynik.loc[indeks, "liczba"])
 
-    if not df.empty:
-        zestawienie = df.groupby("Kategoria")["Ilość"].sum()
-        st.bar_chart(zestawienie)
+    if int(n) > obecny_stan:
+        raise ValueError(
+            f"Za mało towaru '{nazwa_czysta}'. Dostępne: {obecny_stan}, próba wydania: {int(n)}."
+        )
 
-st.sidebar.divider()
-st.sidebar.caption("Wersja 1.0 – Etap 1")
-st.sidebar.caption("Dane tylko w pamięci aplikacji.")
+    # Przy stanie 0 towar zostaje w tabeli
+    wynik.loc[indeks, "liczba"] = obecny_stan - int(n)
+    wynik["liczba"] = wynik["liczba"].astype(int)
+    return wynik
 
+
+def towary_do_uzupelnienia(df: pd.DataFrame, prog: int = 10) -> pd.DataFrame:
+    """Zwraca towary ze stanem mniejszym lub równym podanemu progowi."""
+    if prog < 0:
+        raise ValueError("Próg nie może być ujemny.")
+
+    kopia = df.copy()
+    wynik = kopia.loc[kopia["liczba"] <= prog].sort_values(by="liczba", ascending=True)
+    return wynik.reset_index(drop=True)
+
+
+def inwentaryzacja(df: pd.DataFrame, nazwa: str, stan_rzeczywisty: int) -> pd.DataFrame:
+    """Ustawia stan towaru na wynik inwentaryzacji (>= 0)."""
+    nazwa_czysta = nazwa.strip()
+    if not nazwa_czysta:
+        raise ValueError("Nazwa towaru nie może być pusta.")
+    if stan_rzeczywisty < 0:
+        raise ValueError("Stan po inwentaryzacji nie może być ujemny.")
+
+    wynik = df.copy()
+    maska = wynik["nazwa"].str.lower() == nazwa_czysta.lower()
+
+    if not maska.any():
+        raise ValueError(f"Towar '{nazwa_czysta}' nie istnieje w magazynie.")
+
+    indeks = wynik.index[maska][0]
+    wynik.loc[indeks, "liczba"] = int(stan_rzeczywisty)
+    wynik["liczba"] = wynik["liczba"].astype(int)
+    return wynik
+
+
+def usun_zerowe_pozycje(df: pd.DataFrame) -> pd.DataFrame:
+    """Usuwa wiersze, w których liczba wynosi 0."""
+    kopia = df.copy()
+    wynik = kopia.loc[kopia["liczba"] > 0].reset_index(drop=True)
+    wynik["liczba"] = wynik["liczba"].astype(int)
+    return wynik
+
+
+def podsumowanie_magazynu(df: pd.DataFrame) -> dict[str, int]:
+    """Zwraca podstawowe statystyki magazynu."""
+    if df.empty:
+        return {
+            "liczba_pozycji": 0,
+            "laczna_liczba_sztuk": 0,
+            "pozycje_zerowe": 0,
+        }
+
+    return {
+        "liczba_pozycji": int(len(df)),
+        "laczna_liczba_sztuk": int(df["liczba"].sum()),
+        "pozycje_zerowe": int((df["liczba"] == 0).sum()),
+    }
